@@ -11,7 +11,7 @@ canvas{display:block;width:100%;height:100%}
 button{font:bold 20px sans-serif;border:0;border-radius:8px;padding:12px 32px;cursor:pointer;color:#fff;touch-action:manipulation}
 #yes{background:#1f9d55;max-width:90vw;max-height:75vh}
 #no{background:#d93636;position:relative;z-index:1}
-#msg{position:fixed;left:8px;right:8px;bottom:24%;text-align:center;color:#ffd04f;font:bold 18px sans-serif;line-height:1.5;white-space:pre-line;pointer-events:none}
+#msg{position:fixed;left:8px;right:8px;bottom:24%;z-index:2;text-align:center;color:#ffd04f;font:bold 18px sans-serif;line-height:1.5;white-space:pre-line;pointer-events:none;text-shadow:0 0 4px #000,2px 2px 0 #000,-2px -2px 0 #000}
 </style>
 </head>
 <body>
@@ -23,19 +23,21 @@ button{font:bold 20px sans-serif;border:0;border-radius:8px;padding:12px 32px;cu
 const title='新年禮物';
 const lines=['新年快樂！','願妳 2027 年\n天天都開心','想做的事\n都順順利利'];
 const WARN='是不是跟妳說\n12:00 才能簽收了\n手很皮喔';
-const LIMIT=3;                           // 按幾次簽收會跳出吐槽
-const UNLOCK=new Date(2027,0,1);         // 解鎖時間
+const LIMIT=3;
+const UNLOCK=new Date(2027,0,1);
 const FACE='#8fe3ff', SIDE='#2457d6';
 const BLAST=4000, SOMETIMES=0.012, SIZE=0.38, RISE=100, BLINK=0.12;
-const BEAT=900;                          // 愛心換色一次的時間，越小越快
+const WAVE=900;                          // 愛心換色速度，越小越快
 const stay=t=>500+t.replace(/\s/g,'').length*180;
 // ===========================
 
 const c=document.querySelector('canvas'),x=c.getContext('2d'),box=document.querySelector('#box'),msg=document.querySelector('#msg');
 const bg=document.createElement('canvas'),o=document.createElement('canvas'),g=o.getContext('2d',{willReadFrequently:true});
 const TYPES=['ball','heart','ball','star','ball','smile','big'];
+const HUES=[190,228,275,320,350,28,50,135];
+const HEART=['01110001110','11111011111','11111111111','11111111111','01111111110','00111111100','00011111000','00001110000','00000100000'];
 const DRAG=.965;
-let u,cols,rows,state=0,n=0,done=false,cells=[],edge=[],rockets=[],sparks=[],big=1,count=0,last=0,taps=0,heartR=40,hide=0;
+let u,cols,rows,state=0,n=0,done=false,cells=[],edge=[],rockets=[],sparks=[],big=1,count=0,last=0,taps=0,hide=0;
 
 function square(ctx,i,j,color){ctx.fillStyle=color;ctx.fillRect(i*u,j*u,u-1,u-1)}
 
@@ -55,15 +57,14 @@ function makeText(){
   g.font='900 40px sans-serif';
   const f=Math.min(40,Math.floor(40*(cols-20)/Math.max(...ls.map(l=>g.measureText(l).width))));
   g.font='900 '+f+'px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#fff';
-  if(state===0)heartR=Math.min(g.measureText(title).width*.55,rows*.3);
   const mid=state===0?rows*.38:rows/2;
   ls.forEach((l,k)=>g.fillText(l,cols/2,mid+(k-(ls.length-1)/2)*f*1.35));
   const a=g.getImageData(0,0,cols,rows).data;
   cells=[];
-  const around=new Set();
+  const around=new Set(),m=state===0?3:1; // 開頭黑邊加粗，字才清楚
   for(let i=0;i<cols;i++)for(let j=0;j<rows;j++)if(a[(j*cols+i)*4+3]>110){
     cells.push([i,j]);
-    for(let p=-1;p<=3;p++)for(let q=-1;q<=3;q++)around.add((i+p)+','+(j+q));
+    for(let p=-m;p<=m+2;p++)for(let q=-m;q<=m+2;q++)around.add((i+p)+','+(j+q));
   }
   edge=[...around].map(s=>s.split(',').map(Number));
 }
@@ -74,21 +75,26 @@ function paint(){
   for(const [i,j] of cells)square(x,i,j,FACE);
 }
 
-// 實心像素愛心
-function drawHeart(r,color){
-  if(r<1)return;
-  const cx=cols/2,cy=rows*.38,s=r/1.14;
-  for(let i=Math.floor(cx-r);i<=cx+r;i++)for(let j=Math.floor(cy-s*1.4);j<=cy+s*1.2;j++){
-    const X=(i-cx)/s,Y=(cy-j)/s+.1,q=X*X+Y*Y-1;
-    if(q*q*q-X*X*Y*Y*Y<=0)square(x,i,j,color);
-  }
-}
-
-// 紅、粉輪流從中間長出來，蓋掉上一層
+// 滿版像素愛心：由下往上填色，顏色斜斜地一波波換過去
 function hearts(now){
-  const colors=['#e8243c','#ff8fc0'],k=Math.floor(now/BEAT);
-  drawHeart(heartR,colors[k%2]);
-  drawHeart(heartR*(now%BEAT)/BEAT,colors[(k+1)%2]);
+  const P=2*u; // 一顆愛心像素 = 2x2 格
+  const W=13,H=11;
+  for(let row=-1;row*H*P<c.height;row++)for(let col=-1;col*W*P<c.width;col++){
+    const t=now/WAVE+(col+row)*.22+100;
+    const k=Math.floor(t),f=t-k;
+    const hue=HUES[k%HUES.length],old=HUES[(k-1)%HUES.length];
+    const level=9-Math.min(9,Math.floor(f*14)); // 液面高度
+    const pop=f>.65&&f<.9;                      // 填滿時亮白框
+    const ox=(col*W+(row&1?W/2|0:0))*P,oy=row*H*P;
+    HEART.forEach((line,j)=>{
+      for(let i=0;i<11;i++){
+        if(line[i]!=='1')continue;
+        const border=!i||i===10||!j||line[i-1]!=='1'||line[i+1]!=='1'||HEART[j-1][i]!=='1'||!HEART[j+1]||HEART[j+1][i]!=='1';
+        x.fillStyle=pop&&border?'#fff':j>=level?'hsl('+hue+',100%,60%)':'hsl('+old+',70%,22%)';
+        x.fillRect(ox+i*P,oy+j*P,P-1,P-1);
+      }
+    });
+  }
 }
 
 function radius(){return Math.min(cols,rows*.8)*SIZE}
@@ -146,7 +152,7 @@ function draw(now){
   last=now;
   x.globalCompositeOperation='source-over';x.globalAlpha=1;
   x.fillStyle='#050505';x.fillRect(0,0,c.width,c.height);x.drawImage(bg,0,0);
-  if(state===0)hearts(now); // 只有開頭有愛心
+  if(state===0)hearts(now); // 只有簽收畫面有愛心
   x.globalCompositeOperation='lighter';
 
   if(state===1&&Math.random()<.06)launch();
@@ -211,11 +217,10 @@ document.querySelector('#yes').onclick=()=>{
   if(!locked())return start();
   if(++taps<LIMIT)return;
   msg.textContent=WARN;
-  msg.style.fontSize=Math.min(42,18+(taps-LIMIT)*3)+'px'; // 越按越大
-  if(!hide)hide=setTimeout(clearWarn,10000);              // 10 秒後消失
+  msg.style.fontSize=Math.min(42,18+(taps-LIMIT)*3)+'px';
+  if(!hide)hide=setTimeout(clearWarn,10000);
 };
-document.querySelector('#no').onclick=()=>{
-  if(locked())return;
+document.querySelector('#no').onclick=()=>{ // 12 點前也會變大
   big*=1.4;
   const y=document.querySelector('#yes');
   y.style.fontSize=20*big+'px';
