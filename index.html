@@ -96,7 +96,7 @@ function scatter(r,hue){
   for(let i=0;i<260;i++){
     const a=Math.random()*6.283,v=radius()*.055*Math.sqrt(Math.random());
     sparks.push({x:r.x,y:r.y,u:Math.cos(a)*v,v:Math.sin(a)*v,life:1,hue,
-      light:[55,68,80,92][Math.random()*4|0],flash:true,on:Math.random()<.6});
+      light:[59,72,84,94][Math.random()*4|0],flash:true,on:Math.random()<.6});
   }
 }
 
@@ -148,21 +148,20 @@ function draw(now){
 
   sparks=sparks.filter(p=>p.life>0);
   for(const p of sparks){
-    const color='hsl('+p.hue+',100%,'+p.light+'%)';
     if(p.flash){
       p.x+=p.u;p.y+=p.v;p.u*=.95;p.v=p.v*.95+.018;p.life-=.007;
       if(Math.random()<BLINK)p.on=!p.on;
-      x.globalAlpha=Math.min(1,p.life*2)*(p.on?1:.12);
-      square(x,Math.round(p.x),Math.round(p.y),color);
-      continue;
+    }else{
+      p.x+=p.u;p.y+=p.v;p.u*=DRAG;p.v=p.v*DRAG+.005;p.life-=.008;
     }
-    p.x+=p.u;p.y+=p.v;p.u*=DRAG;p.v=p.v*DRAG+.005;p.life-=.009;
-    const alpha=Math.max(0,p.life*p.life); // 一路淡掉
+    const alpha=Math.max(0,Math.min(1,p.life*1.8)); // 不能是負數
+    const color='hsl('+p.hue+',100%,'+p.light+'%)';
     const i=Math.round(p.x),j=Math.round(p.y);
+    if(p.flash&&!p.on){x.globalAlpha=alpha*.12;square(x,i,j,color);continue}
     x.fillStyle=color;
-    x.globalAlpha=alpha*.2;x.fillRect((i-1)*u,(j-1)*u,u*3,u*3);
+    x.globalAlpha=alpha*.2;x.fillRect((i-1)*u,(j-1)*u,u*3,u*3); // 光暈
     x.globalAlpha=alpha;square(x,i,j,color);
-    if(Math.hypot(p.u,p.v)>.3)for(let t=1;t<4;t++){ // 慢下來就不畫拖尾，避免疊亮
+    if(!p.flash)for(let t=1;t<4;t++){ // 拖尾
       x.globalAlpha=alpha*(.6-t*.15);
       square(x,Math.round(p.x-p.u*t*2),Math.round(p.y-p.v*t*2),color);
     }
