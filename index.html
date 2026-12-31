@@ -3,29 +3,31 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>給妳的跨年小驚喜</title>
+<title>妳的新年禮物</title>
 <style>
 html,body{margin:0;height:100%;overflow:hidden;background:#050505}
-canvas{display:block;width:100%;height:100%;cursor:pointer}
-div{position:fixed;left:0;right:0;bottom:40px;text-align:center;color:#999;font:16px sans-serif;pointer-events:none}
+canvas{display:block;width:100%;height:100%}
+#box{position:fixed;left:0;right:0;bottom:12%;display:flex;justify-content:center;align-items:center;gap:20px}
+button{font:bold 20px sans-serif;border:0;border-radius:8px;padding:12px 32px;cursor:pointer}
+#yes{background:#ff8fc0;color:#3a0f55;max-width:90vw;max-height:75vh}
+#no{background:#333;color:#ddd;position:relative;z-index:1}
 </style>
 </head>
 <body>
 <canvas></canvas>
-<div></div>
+<div id="box"><button id="yes">Yes</button><button id="no">No</button></div>
 <script>
 // ===== 可以自己改的地方 =====
+const title='打開妳的\n新年禮物';
 const lines=['新年快樂！','願妳 2027 年\n天天都開心','想做的事\n都順順利利'];
-const FACE='#fff1cc', SIDE='#e0527f';   // 字的正面色、立體側面色
+const FACE='#7b3fc4', SIDE='#ff8fc0';   // 暗紫色正面、粉色側面
 const BLAST=3000;                        // 開場煙火時間（毫秒）
 const stay=t=>500+t.replace(/\s/g,'').length*180; // 每句停留時間
 // ===========================
 
-const c=document.querySelector('canvas'),x=c.getContext('2d'),hint=document.querySelector('div');
+const c=document.querySelector('canvas'),x=c.getContext('2d'),box=document.querySelector('#box');
 const bg=document.createElement('canvas'),o=document.createElement('canvas'),g=o.getContext('2d',{willReadFrequently:true});
-const end=location.hash==='#test'?Date.now()+8000:+new Date(2027,0,1);
-const F=['01110 10001 10001 10001 10001 10001 01110','00100 01100 00100 00100 00100 00100 01110','01110 10001 00001 00010 00100 01000 11111','11110 00001 00001 01110 00001 00001 11110','00010 00110 01010 10010 11111 00010 00010','11111 10000 11110 00001 00001 10001 01110','00110 01000 10000 11110 10001 10001 01110','11111 00001 00010 00100 01000 01000 01000','01110 10001 10001 01110 10001 10001 01110','01110 10001 10001 01111 00001 00010 01100'];
-let u,cols,rows,state=0,n=0,done=false,cells=[],sparks=[];
+let u,cols,rows,state=0,n=0,done=false,cells=[],sparks=[],big=1;
 
 function square(ctx,i,j,color){ctx.fillStyle=color;ctx.fillRect(i*u,j*u,u-1,u-1)}
 
@@ -36,34 +38,20 @@ function size(){
   bg.width=c.width;bg.height=c.height;
   const b=bg.getContext('2d');
   for(let i=0;i<cols;i++)for(let j=0;j<rows;j++)square(b,i,j,'#151413');
-  if(state===2)makeText();
+  if(state!==1)makeText();
 }
 
 function makeText(){
-  const ls=lines[n].split('\n');
+  const ls=(state===0?title:lines[n]).split('\n');
   o.width=cols;o.height=rows;
   g.font='900 40px sans-serif';
   const f=Math.min(40,Math.floor(40*(cols-20)/Math.max(...ls.map(l=>g.measureText(l).width))));
   g.font='900 '+f+'px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#fff';
-  ls.forEach((l,k)=>g.fillText(l,cols/2,rows/2+(k-(ls.length-1)/2)*f*1.35));
+  const mid=state===0?rows*.38:rows/2;
+  ls.forEach((l,k)=>g.fillText(l,cols/2,mid+(k-(ls.length-1)/2)*f*1.35));
   const a=g.getImageData(0,0,cols,rows).data;
   cells=[];
   for(let i=0;i<cols;i++)for(let j=0;j<rows;j++)if(a[(j*cols+i)*4+3]>110)cells.push([i,j]);
-}
-
-function clockCells(){
-  const s=Math.max(0,Math.ceil((end-Date.now())/1000));
-  const str=[s/3600,s/60%60,s%60].map(v=>String(Math.floor(v)).padStart(2,'0')).join(':');
-  const k=Math.floor(cols/44),list=[];
-  let i=Math.floor((cols-39*k)/2);const top=Math.floor(rows/2)-7*k;
-  for(const ch of str){
-    const glyph=ch===':'?['0','0','1','0','1','0','0']:F[ch].split(' ');
-    glyph.forEach((line,j)=>[...line].forEach((bit,p)=>{
-      if(bit==='1')for(let a=0;a<k;a++)for(let b=0;b<2*k;b++)list.push([i+p*k+a,top+j*2*k+b]);
-    }));
-    i+=(glyph[0].length+1)*k;
-  }
-  return list;
 }
 
 // 先畫側面，再畫正面，看起來就是立體字
@@ -90,11 +78,7 @@ function draw(){
     p.x+=p.u;p.y+=p.v;p.u*=.97;p.v=p.v*.97+.02;p.life-=.018;
     square(x,Math.round(p.x),Math.round(p.y),p.color);
   }
-  if(state===0){
-    paint(clockCells());
-    hint.textContent=Date.now()>=end?'點一下螢幕':'';
-  }
-  if(state===2)paint(cells);
+  if(state!==1)paint(cells);
   requestAnimationFrame(draw);
 }
 
@@ -106,14 +90,19 @@ function show(){
 }
 
 function start(){
-  state=1;n=0;done=false;hint.textContent='';
+  state=1;n=0;done=false;box.style.display='none';
   for(let i=0;i<5;i++)boom();
   setTimeout(show,BLAST);
 }
 
-c.onclick=()=>{
-  if((state===0&&Date.now()>=end)||done)start();
+document.querySelector('#yes').onclick=start;
+document.querySelector('#no').onclick=e=>{
+  big*=1.4;
+  const y=document.querySelector('#yes');
+  y.style.fontSize=20*big+'px';
+  y.style.padding=12*big+'px '+32*big+'px';
 };
+c.onclick=()=>{if(done)start()};
 addEventListener('resize',size);
 size();draw();
 </script>
