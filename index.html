@@ -15,17 +15,18 @@ button{font:bold 20px sans-serif;border:0;border-radius:8px;padding:12px 32px;cu
 </head>
 <body>
 <canvas></canvas>
-<div id="box"><button id="yes">Yes</button><button id="no">No</button></div>
+<div id="box"><button id="yes">簽收</button><button id="no">拒收</button></div>
 <script>
 // ===== 可以自己改的地方 =====
-const title='打開妳的\n新年禮物';
+const title='新年禮物';
 const lines=['新年快樂！','願妳 2027 年\n天天都開心','想做的事\n都順順利利'];
 const FACE='#8fe3ff', SIDE='#2457d6';   // 淺藍正面、深藍側面
 const BLAST=4000;                        // 開場煙火時間（毫秒）
 const SOMETIMES=0.012;                   // 出字後放煙火的機率
 const SIZE=0.38;                         // 煙火大小
 const RISE=100;                          // 上升時間，越大飛越慢
-const BLINK=0.12;                        // 閃爍速度，越大閃越快
+const BLINK=0.12;                        // 閃爍速度
+const HEART=7000;                        // 愛心放大一輪的時間，越大越慢
 const stay=t=>500+t.replace(/\s/g,'').length*180;
 // ===========================
 
@@ -71,6 +72,33 @@ function paint(){
   for(const [i,j] of cells)square(x,i,j,FACE);
 }
 
+// 像素愛心外框
+function drawHeart(r,color,alpha){
+  const cx=cols/2,cy=state===0?rows*.38:rows/2,set=new Set();
+  const thick=Math.max(2,Math.round(r*.07));
+  for(let k=0;k<thick;k++){
+    const s=r-k,steps=Math.ceil(s*7)+40;
+    for(let i=0;i<steps;i++){
+      const t=i/steps*6.283;
+      const i2=Math.round(cx+s*Math.sin(t)**3);
+      const j2=Math.round(cy-s*(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))/16);
+      if(i2>=0&&i2<cols&&j2>=0&&j2<rows)set.add(j2*cols+i2);
+    }
+  }
+  x.globalAlpha=alpha;
+  for(const v of set)square(x,v%cols,Math.floor(v/cols),color);
+  x.globalAlpha=1;
+}
+
+// 紅、粉兩顆一起放大，越大越快，像要衝出螢幕
+function hearts(now){
+  const t=(now%HEART)/HEART;
+  const r=cols*.12*Math.pow(14,t);
+  const alpha=Math.min(1,t*6,(1-t)*4);
+  drawHeart(r,'#e8243c',alpha);
+  drawHeart(r*.72,'#ff8fc0',alpha);
+}
+
 function radius(){return Math.min(cols,rows*.8)*SIZE}
 
 function launch(){
@@ -78,7 +106,6 @@ function launch(){
   rockets.push({x:cols*(.18+Math.random()*.64),y:rows,target,speed:(rows-target)/RISE,type:TYPES[count++%TYPES.length]});
 }
 
-// 形狀煙火和尺玉：穩定發光
 function add(r,px,py,hue,scale){
   const v=radius()*scale*(1-DRAG);
   sparks.push({x:r.x,y:r.y,u:px*v,v:py*v,life:1,hue,light:[59,69,79,94][Math.random()*4|0]});
@@ -91,7 +118,6 @@ function ring(r,num,hue,scale,random){
   }
 }
 
-// 散開煙火：一格一格各自亮滅
 function scatter(r,hue){
   for(let i=0;i<260;i++){
     const a=Math.random()*6.283,v=radius()*.055*Math.sqrt(Math.random());
@@ -128,6 +154,7 @@ function draw(now){
   last=now;
   x.globalCompositeOperation='source-over';x.globalAlpha=1;
   x.fillStyle='#050505';x.fillRect(0,0,c.width,c.height);x.drawImage(bg,0,0);
+  if(state!==1)hearts(now);
   x.globalCompositeOperation='lighter';
 
   if(state===1&&Math.random()<.06)launch();
@@ -154,14 +181,14 @@ function draw(now){
     }else{
       p.x+=p.u;p.y+=p.v;p.u*=DRAG;p.v=p.v*DRAG+.005;p.life-=.008;
     }
-    const alpha=Math.max(0,Math.min(1,p.life*1.8)); // 不能是負數
+    const alpha=Math.max(0,Math.min(1,p.life*1.8));
     const color='hsl('+p.hue+',100%,'+p.light+'%)';
     const i=Math.round(p.x),j=Math.round(p.y);
     if(p.flash&&!p.on){x.globalAlpha=alpha*.12;square(x,i,j,color);continue}
     x.fillStyle=color;
-    x.globalAlpha=alpha*.2;x.fillRect((i-1)*u,(j-1)*u,u*3,u*3); // 光暈
+    x.globalAlpha=alpha*.2;x.fillRect((i-1)*u,(j-1)*u,u*3,u*3);
     x.globalAlpha=alpha;square(x,i,j,color);
-    if(!p.flash)for(let t=1;t<4;t++){ // 拖尾
+    if(!p.flash)for(let t=1;t<4;t++){
       x.globalAlpha=alpha*(.6-t*.15);
       square(x,Math.round(p.x-p.u*t*2),Math.round(p.y-p.v*t*2),color);
     }
