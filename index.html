@@ -25,12 +25,13 @@ const BLAST=4000;                        // 開場煙火時間（毫秒）
 const SOMETIMES=0.012;                   // 出字後放煙火的機率
 const SIZE=0.38;                         // 煙火大小
 const RISE=100;                          // 上升時間，越大飛越慢
+const BLINK=0.12;                        // 閃爍速度，越大閃越快
 const stay=t=>500+t.replace(/\s/g,'').length*180;
 // ===========================
 
 const c=document.querySelector('canvas'),x=c.getContext('2d'),box=document.querySelector('#box');
 const bg=document.createElement('canvas'),o=document.createElement('canvas'),g=o.getContext('2d',{willReadFrequently:true});
-const TYPES=['ball','heart','big','star','ball','smile','big'];
+const TYPES=['ball','heart','ball','star','ball','smile','big'];
 const DRAG=.965;
 let u,cols,rows,state=0,n=0,done=false,cells=[],edge=[],rockets=[],sparks=[],big=1,count=0,last=0;
 
@@ -64,7 +65,6 @@ function makeText(){
   edge=[...around].map(s=>s.split(',').map(Number));
 }
 
-// 字畫在最上層，外圍一圈黑邊讓字更清楚
 function paint(){
   for(const [i,j] of edge)square(x,i,j,'#050505');
   for(const d of [2,1])for(const [i,j] of cells)square(x,i+d,j+d,SIDE);
@@ -78,12 +78,10 @@ function launch(){
   rockets.push({x:cols*(.18+Math.random()*.64),y:rows,target,speed:(rows-target)/RISE,type:TYPES[count++%TYPES.length]});
 }
 
-// px、py 是形狀上的點，範圍約 -1 到 1
+// 形狀煙火和尺玉：穩定發光
 function add(r,px,py,hue,scale){
   const v=radius()*scale*(1-DRAG);
-  const flash=r.type==='ball'; // 只有散開的圓形煙火會閃爍
-  const light=[55,65,75,90][Math.random()*4|0]+(flash?0:4);
-  sparks.push({x:r.x,y:r.y,u:px*v,v:py*v,life:1,hue,light,flash});
+  sparks.push({x:r.x,y:r.y,u:px*v,v:py*v,life:1,hue,light:[59,69,79,94][Math.random()*4|0]});
 }
 
 function ring(r,num,hue,scale,random){
@@ -93,10 +91,19 @@ function ring(r,num,hue,scale,random){
   }
 }
 
+// 散開煙火：一格一格各自亮滅
+function scatter(r,hue){
+  for(let i=0;i<260;i++){
+    const a=Math.random()*6.283,v=radius()*.055*Math.sqrt(Math.random());
+    sparks.push({x:r.x,y:r.y,u:Math.cos(a)*v,v:Math.sin(a)*v,life:1,hue,
+      light:[55,68,80,92][Math.random()*4|0],flash:true,on:Math.random()<.6});
+  }
+}
+
 function burst(r){
   const hue=[0,30,48,130,190,275,330][Math.random()*7|0];
-  if(r.type==='ball'){ring(r,150,hue,1,true);ring(r,70,hue,.55,true)}
-  if(r.type==='big'){ // 尺玉：三層
+  if(r.type==='ball')scatter(r,hue);
+  if(r.type==='big'){
     ring(r,170,hue,1.35,false);ring(r,120,(hue+150)%360,.9,false);ring(r,60,48,.45,true);
   }
   if(r.type==='heart')for(let i=0;i<160;i++){
@@ -117,11 +124,11 @@ function burst(r){
 
 function draw(now){
   requestAnimationFrame(draw);
-  if(now-last<15)return; // 固定速度，高更新率手機才不會太快
+  if(now-last<15)return;
   last=now;
   x.globalCompositeOperation='source-over';x.globalAlpha=1;
   x.fillStyle='#050505';x.fillRect(0,0,c.width,c.height);x.drawImage(bg,0,0);
-  x.globalCompositeOperation='lighter'; // 讓煙火疊起來更亮
+  x.globalCompositeOperation='lighter';
 
   if(state===1&&Math.random()<.06)launch();
   if(state===2&&Math.random()<SOMETIMES)launch();
@@ -141,15 +148,21 @@ function draw(now){
 
   sparks=sparks.filter(p=>p.life>0);
   for(const p of sparks){
-    p.x+=p.u;p.y+=p.v;p.u*=DRAG;p.v=p.v*DRAG+.005;p.life-=.008;
-    const alpha=Math.min(1,p.life*1.8);
-    const light=p.flash?p.light+(Math.random()<.5?12:-22):p.light;
-    const color='hsl('+p.hue+',100%,'+light+'%)';
+    const color='hsl('+p.hue+',100%,'+p.light+'%)';
+    if(p.flash){
+      p.x+=p.u;p.y+=p.v;p.u*=.95;p.v=p.v*.95+.018;p.life-=.007;
+      if(Math.random()<BLINK)p.on=!p.on;
+      x.globalAlpha=Math.min(1,p.life*2)*(p.on?1:.12);
+      square(x,Math.round(p.x),Math.round(p.y),color);
+      continue;
+    }
+    p.x+=p.u;p.y+=p.v;p.u*=DRAG;p.v=p.v*DRAG+.005;p.life-=.009;
+    const alpha=Math.max(0,p.life*p.life); // 一路淡掉
     const i=Math.round(p.x),j=Math.round(p.y);
     x.fillStyle=color;
-    x.globalAlpha=alpha*.2;x.fillRect((i-1)*u,(j-1)*u,u*3,u*3); // 光暈
+    x.globalAlpha=alpha*.2;x.fillRect((i-1)*u,(j-1)*u,u*3,u*3);
     x.globalAlpha=alpha;square(x,i,j,color);
-    for(let t=1;t<4;t++){ // 拖尾
+    if(Math.hypot(p.u,p.v)>.3)for(let t=1;t<4;t++){ // 慢下來就不畫拖尾，避免疊亮
       x.globalAlpha=alpha*(.6-t*.15);
       square(x,Math.round(p.x-p.u*t*2),Math.round(p.y-p.v*t*2),color);
     }
