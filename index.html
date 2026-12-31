@@ -81,7 +81,9 @@ function launch(){
 // px、py 是形狀上的點，範圍約 -1 到 1
 function add(r,px,py,hue,scale){
   const v=radius()*scale*(1-DRAG);
-  sparks.push({x:r.x,y:r.y,u:px*v,v:py*v,life:1,hue,light:[55,65,75,90][Math.random()*4|0]});
+  const flash=r.type==='ball'; // 只有散開的圓形煙火會閃爍
+  const light=[55,65,75,90][Math.random()*4|0]+(flash?0:4);
+  sparks.push({x:r.x,y:r.y,u:px*v,v:py*v,life:1,hue,light,flash});
 }
 
 function ring(r,num,hue,scale,random){
@@ -141,7 +143,8 @@ function draw(now){
   for(const p of sparks){
     p.x+=p.u;p.y+=p.v;p.u*=DRAG;p.v=p.v*DRAG+.005;p.life-=.008;
     const alpha=Math.min(1,p.life*1.8);
-    const color='hsl('+p.hue+',100%,'+(p.light+(Math.random()<.5?10:-15))+'%)';
+    const light=p.flash?p.light+(Math.random()<.5?12:-22):p.light;
+    const color='hsl('+p.hue+',100%,'+light+'%)';
     const i=Math.round(p.x),j=Math.round(p.y);
     x.fillStyle=color;
     x.globalAlpha=alpha*.2;x.fillRect((i-1)*u,(j-1)*u,u*3,u*3); // 光暈
