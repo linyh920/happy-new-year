@@ -11,7 +11,7 @@ canvas{display:block;width:100%;height:100%}
 button{font:bold 20px sans-serif;border:0;border-radius:8px;padding:12px 32px;cursor:pointer;color:#fff;touch-action:manipulation}
 #yes{background:#1f9d55;max-width:90vw;max-height:75vh}
 #no{background:#d93636;position:relative;z-index:1}
-#msg{position:fixed;left:16px;right:16px;bottom:24%;text-align:center;color:#ffd04f;font:bold 18px sans-serif;line-height:1.6;white-space:pre-line}
+#msg{position:fixed;left:8px;right:8px;bottom:24%;text-align:center;color:#ffd04f;font:bold 18px sans-serif;line-height:1.5;white-space:pre-line;pointer-events:none}
 </style>
 </head>
 <body>
@@ -22,12 +22,12 @@ button{font:bold 20px sans-serif;border:0;border-radius:8px;padding:12px 32px;cu
 // ===== 可以自己改的地方 =====
 const title='新年禮物';
 const lines=['新年快樂！','願妳 2027 年\n天天都開心','想做的事\n都順順利利'];
-const WARN='是不是跟妳說 12:00 才能簽收了\n手很皮喔';
+const WARN='是不是跟妳說\n12:00 才能簽收了\n手很皮喔';
 const LIMIT=3;                           // 按幾次簽收會跳出吐槽
 const UNLOCK=new Date(2027,0,1);         // 解鎖時間
 const FACE='#8fe3ff', SIDE='#2457d6';
 const BLAST=4000, SOMETIMES=0.012, SIZE=0.38, RISE=100, BLINK=0.12;
-const BEAT=1100;                         // 紅心長一次的時間，越小越快
+const BEAT=900;                          // 愛心換色一次的時間，越小越快
 const stay=t=>500+t.replace(/\s/g,'').length*180;
 // ===========================
 
@@ -35,7 +35,7 @@ const c=document.querySelector('canvas'),x=c.getContext('2d'),box=document.query
 const bg=document.createElement('canvas'),o=document.createElement('canvas'),g=o.getContext('2d',{willReadFrequently:true});
 const TYPES=['ball','heart','ball','star','ball','smile','big'];
 const DRAG=.965;
-let u,cols,rows,state=0,n=0,done=false,cells=[],edge=[],rockets=[],sparks=[],big=1,count=0,last=0,taps=0,heartR=40;
+let u,cols,rows,state=0,n=0,done=false,cells=[],edge=[],rockets=[],sparks=[],big=1,count=0,last=0,taps=0,heartR=40,hide=0;
 
 function square(ctx,i,j,color){ctx.fillStyle=color;ctx.fillRect(i*u,j*u,u-1,u-1)}
 
@@ -77,18 +77,18 @@ function paint(){
 // 實心像素愛心
 function drawHeart(r,color){
   if(r<1)return;
-  const cx=cols/2,cy=state===0?rows*.38:rows/2,s=r/1.14;
+  const cx=cols/2,cy=rows*.38,s=r/1.14;
   for(let i=Math.floor(cx-r);i<=cx+r;i++)for(let j=Math.floor(cy-s*1.4);j<=cy+s*1.2;j++){
     const X=(i-cx)/s,Y=(cy-j)/s+.1,q=X*X+Y*Y-1;
     if(q*q*q-X*X*Y*Y*Y<=0)square(x,i,j,color);
   }
 }
 
-// 粉紅打底，紅色從中間長出來蓋住，只留一圈粉紅
+// 紅、粉輪流從中間長出來，蓋掉上一層
 function hearts(now){
-  const t=(now%BEAT)/BEAT;
-  drawHeart(heartR,'#ff8fc0');
-  drawHeart(heartR*.9*Math.min(1,t*1.4),'#e8243c');
+  const colors=['#e8243c','#ff8fc0'],k=Math.floor(now/BEAT);
+  drawHeart(heartR,colors[k%2]);
+  drawHeart(heartR*(now%BEAT)/BEAT,colors[(k+1)%2]);
 }
 
 function radius(){return Math.min(cols,rows*.8)*SIZE}
@@ -146,7 +146,7 @@ function draw(now){
   last=now;
   x.globalCompositeOperation='source-over';x.globalAlpha=1;
   x.fillStyle='#050505';x.fillRect(0,0,c.width,c.height);x.drawImage(bg,0,0);
-  if(state!==1)hearts(now);
+  if(state===0)hearts(now); // 只有開頭有愛心
   x.globalCompositeOperation='lighter';
 
   if(state===1&&Math.random()<.06)launch();
@@ -197,8 +197,10 @@ function show(){
   },stay(lines[n]));
 }
 
+function clearWarn(){clearTimeout(hide);hide=0;taps=0;msg.textContent=''}
+
 function start(){
-  state=1;n=0;done=false;count=0;box.style.display='none';msg.textContent='';
+  state=1;n=0;done=false;count=0;box.style.display='none';clearWarn();
   for(let i=0;i<3;i++)setTimeout(launch,i*250);
   setTimeout(show,BLAST);
 }
@@ -207,7 +209,10 @@ const locked=()=>Date.now()<UNLOCK&&location.hash!=='#test';
 
 document.querySelector('#yes').onclick=()=>{
   if(!locked())return start();
-  if(++taps>=LIMIT)msg.textContent=WARN;
+  if(++taps<LIMIT)return;
+  msg.textContent=WARN;
+  msg.style.fontSize=Math.min(42,18+(taps-LIMIT)*3)+'px'; // 越按越大
+  if(!hide)hide=setTimeout(clearWarn,10000);              // 10 秒後消失
 };
 document.querySelector('#no').onclick=()=>{
   if(locked())return;
