@@ -20,7 +20,7 @@ button{font:bold 20px sans-serif;border:0;border-radius:8px;padding:12px 32px;cu
 // ===== 可以自己改的地方 =====
 const title='打開妳的\n新年禮物';
 const lines=['新年快樂！','願妳 2027 年\n天天都開心','想做的事\n都順順利利'];
-const FACE='#7b3fc4', SIDE='#ff8fc0';   // 字的正面色、側面色
+const FACE='#8fe3ff', SIDE='#2457d6';   // 淺藍正面、深藍側面
 const BLAST=4000;                        // 開場煙火時間（毫秒）
 const SOMETIMES=0.012;                   // 出字後放煙火的機率
 const SIZE=0.38;                         // 煙火大小
@@ -118,7 +118,7 @@ function draw(now){
   if(now-last<15)return; // 固定速度，高更新率手機才不會太快
   last=now;
   x.globalCompositeOperation='source-over';x.globalAlpha=1;
-  x.drawImage(bg,0,0);
+  x.fillStyle='#050505';x.fillRect(0,0,c.width,c.height);x.drawImage(bg,0,0);
   x.globalCompositeOperation='lighter'; // 讓煙火疊起來更亮
 
   if(state===1&&Math.random()<.06)launch();
