@@ -8,33 +8,34 @@
 html,body{margin:0;height:100%;overflow:hidden;background:#050505}
 canvas{display:block;width:100%;height:100%}
 #box{position:fixed;left:0;right:0;bottom:12%;display:flex;justify-content:center;align-items:center;gap:20px}
-button{font:bold 20px sans-serif;border:0;border-radius:8px;padding:12px 32px;cursor:pointer;color:#fff}
+button{font:bold 20px sans-serif;border:0;border-radius:8px;padding:12px 32px;cursor:pointer;color:#fff;touch-action:manipulation}
 #yes{background:#1f9d55;max-width:90vw;max-height:75vh}
 #no{background:#d93636;position:relative;z-index:1}
+#msg{position:fixed;left:16px;right:16px;bottom:24%;text-align:center;color:#ffd04f;font:bold 18px sans-serif;line-height:1.6;white-space:pre-line}
 </style>
 </head>
 <body>
 <canvas></canvas>
+<div id="msg"></div>
 <div id="box"><button id="yes">簽收</button><button id="no">拒收</button></div>
 <script>
 // ===== 可以自己改的地方 =====
 const title='新年禮物';
 const lines=['新年快樂！','願妳 2027 年\n天天都開心','想做的事\n都順順利利'];
-const FACE='#8fe3ff', SIDE='#2457d6';   // 淺藍正面、深藍側面
-const BLAST=4000;                        // 開場煙火時間（毫秒）
-const SOMETIMES=0.012;                   // 出字後放煙火的機率
-const SIZE=0.38;                         // 煙火大小
-const RISE=100;                          // 上升時間，越大飛越慢
-const BLINK=0.12;                        // 閃爍速度
-const HEART=7000;                        // 愛心放大一輪的時間，越大越慢
+const WARN='是不是跟妳說 12:00 才能簽收了\n手很皮喔';
+const LIMIT=3;                           // 按幾次簽收會跳出吐槽
+const UNLOCK=new Date(2027,0,1);         // 解鎖時間
+const FACE='#8fe3ff', SIDE='#2457d6';
+const BLAST=4000, SOMETIMES=0.012, SIZE=0.38, RISE=100, BLINK=0.12;
+const BEAT=1100;                         // 紅心長一次的時間，越小越快
 const stay=t=>500+t.replace(/\s/g,'').length*180;
 // ===========================
 
-const c=document.querySelector('canvas'),x=c.getContext('2d'),box=document.querySelector('#box');
+const c=document.querySelector('canvas'),x=c.getContext('2d'),box=document.querySelector('#box'),msg=document.querySelector('#msg');
 const bg=document.createElement('canvas'),o=document.createElement('canvas'),g=o.getContext('2d',{willReadFrequently:true});
 const TYPES=['ball','heart','ball','star','ball','smile','big'];
 const DRAG=.965;
-let u,cols,rows,state=0,n=0,done=false,cells=[],edge=[],rockets=[],sparks=[],big=1,count=0,last=0;
+let u,cols,rows,state=0,n=0,done=false,cells=[],edge=[],rockets=[],sparks=[],big=1,count=0,last=0,taps=0,heartR=40;
 
 function square(ctx,i,j,color){ctx.fillStyle=color;ctx.fillRect(i*u,j*u,u-1,u-1)}
 
@@ -54,6 +55,7 @@ function makeText(){
   g.font='900 40px sans-serif';
   const f=Math.min(40,Math.floor(40*(cols-20)/Math.max(...ls.map(l=>g.measureText(l).width))));
   g.font='900 '+f+'px sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillStyle='#fff';
+  if(state===0)heartR=Math.min(g.measureText(title).width*.55,rows*.3);
   const mid=state===0?rows*.38:rows/2;
   ls.forEach((l,k)=>g.fillText(l,cols/2,mid+(k-(ls.length-1)/2)*f*1.35));
   const a=g.getImageData(0,0,cols,rows).data;
@@ -72,31 +74,21 @@ function paint(){
   for(const [i,j] of cells)square(x,i,j,FACE);
 }
 
-// 像素愛心外框
-function drawHeart(r,color,alpha){
-  const cx=cols/2,cy=state===0?rows*.38:rows/2,set=new Set();
-  const thick=Math.max(2,Math.round(r*.07));
-  for(let k=0;k<thick;k++){
-    const s=r-k,steps=Math.ceil(s*7)+40;
-    for(let i=0;i<steps;i++){
-      const t=i/steps*6.283;
-      const i2=Math.round(cx+s*Math.sin(t)**3);
-      const j2=Math.round(cy-s*(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))/16);
-      if(i2>=0&&i2<cols&&j2>=0&&j2<rows)set.add(j2*cols+i2);
-    }
+// 實心像素愛心
+function drawHeart(r,color){
+  if(r<1)return;
+  const cx=cols/2,cy=state===0?rows*.38:rows/2,s=r/1.14;
+  for(let i=Math.floor(cx-r);i<=cx+r;i++)for(let j=Math.floor(cy-s*1.4);j<=cy+s*1.2;j++){
+    const X=(i-cx)/s,Y=(cy-j)/s+.1,q=X*X+Y*Y-1;
+    if(q*q*q-X*X*Y*Y*Y<=0)square(x,i,j,color);
   }
-  x.globalAlpha=alpha;
-  for(const v of set)square(x,v%cols,Math.floor(v/cols),color);
-  x.globalAlpha=1;
 }
 
-// 紅、粉兩顆一起放大，越大越快，像要衝出螢幕
+// 粉紅打底，紅色從中間長出來蓋住，只留一圈粉紅
 function hearts(now){
-  const t=(now%HEART)/HEART;
-  const r=cols*.12*Math.pow(14,t);
-  const alpha=Math.min(1,t*6,(1-t)*4);
-  drawHeart(r,'#e8243c',alpha);
-  drawHeart(r*.72,'#ff8fc0',alpha);
+  const t=(now%BEAT)/BEAT;
+  drawHeart(heartR,'#ff8fc0');
+  drawHeart(heartR*.9*Math.min(1,t*1.4),'#e8243c');
 }
 
 function radius(){return Math.min(cols,rows*.8)*SIZE}
@@ -206,13 +198,19 @@ function show(){
 }
 
 function start(){
-  state=1;n=0;done=false;count=0;box.style.display='none';
+  state=1;n=0;done=false;count=0;box.style.display='none';msg.textContent='';
   for(let i=0;i<3;i++)setTimeout(launch,i*250);
   setTimeout(show,BLAST);
 }
 
-document.querySelector('#yes').onclick=start;
+const locked=()=>Date.now()<UNLOCK&&location.hash!=='#test';
+
+document.querySelector('#yes').onclick=()=>{
+  if(!locked())return start();
+  if(++taps>=LIMIT)msg.textContent=WARN;
+};
 document.querySelector('#no').onclick=()=>{
+  if(locked())return;
   big*=1.4;
   const y=document.querySelector('#yes');
   y.style.fontSize=20*big+'px';
