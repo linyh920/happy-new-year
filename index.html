@@ -20,15 +20,19 @@ button{font:bold 20px sans-serif;border:0;border-radius:8px;padding:12px 32px;cu
 // ===== 可以自己改的地方 =====
 const title='打開妳的\n新年禮物';
 const lines=['新年快樂！','願妳 2027 年\n天天都開心','想做的事\n都順順利利'];
-const FACE='#7b3fc4', SIDE='#ff8fc0';   // 暗紫色正面、粉色側面
+const FACE='#7b3fc4', SIDE='#ff8fc0';   // 字的正面色、側面色
 const BLAST=4000;                        // 開場煙火時間（毫秒）
-const SOMETIMES=0.015;                   // 出字後放煙火的機率，越大越常出現
-const stay=t=>500+t.replace(/\s/g,'').length*180; // 每句停留時間
+const SOMETIMES=0.012;                   // 出字後放煙火的機率
+const SIZE=0.38;                         // 煙火大小
+const RISE=100;                          // 上升時間，越大飛越慢
+const stay=t=>500+t.replace(/\s/g,'').length*180;
 // ===========================
 
 const c=document.querySelector('canvas'),x=c.getContext('2d'),box=document.querySelector('#box');
 const bg=document.createElement('canvas'),o=document.createElement('canvas'),g=o.getContext('2d',{willReadFrequently:true});
-let u,cols,rows,state=0,n=0,done=false,cells=[],halo=[],rockets=[],sparks=[],big=1;
+const TYPES=['ball','heart','big','star','ball','smile','big'];
+const DRAG=.965;
+let u,cols,rows,state=0,n=0,done=false,cells=[],edge=[],rockets=[],sparks=[],big=1,count=0,last=0;
 
 function square(ctx,i,j,color){ctx.fillStyle=color;ctx.fillRect(i*u,j*u,u-1,u-1)}
 
@@ -55,63 +59,101 @@ function makeText(){
   const around=new Set();
   for(let i=0;i<cols;i++)for(let j=0;j<rows;j++)if(a[(j*cols+i)*4+3]>110){
     cells.push([i,j]);
-    for(let p=-2;p<=4;p++)for(let q=-2;q<=4;q++)around.add((i+p)+','+(j+q));
+    for(let p=-1;p<=3;p++)for(let q=-1;q<=3;q++)around.add((i+p)+','+(j+q));
   }
-  halo=[...around].map(s=>s.split(',').map(Number));
+  edge=[...around].map(s=>s.split(',').map(Number));
 }
 
-// 文字周圍先蓋一圈底色，煙火就不會蓋到字
+// 字畫在最上層，外圍一圈黑邊讓字更清楚
 function paint(){
-  for(const [i,j] of halo)square(x,i,j,'#0d0c0c');
+  for(const [i,j] of edge)square(x,i,j,'#050505');
   for(const d of [2,1])for(const [i,j] of cells)square(x,i+d,j+d,SIDE);
   for(const [i,j] of cells)square(x,i,j,FACE);
 }
 
-// 發射一顆白色火箭
+function radius(){return Math.min(cols,rows*.8)*SIZE}
+
 function launch(){
-  let y=rows*(.12+Math.random()*.4);
-  if(state===2)y=rows*(Math.random()<.5?.08+Math.random()*.14:.78+Math.random()*.12);
-  rockets.push({x:cols*(.1+Math.random()*.8),y:rows,target:y,speed:(rows-y)/40});
+  const target=Math.max(radius()*.9,rows*(.14+Math.random()*.2));
+  rockets.push({x:cols*(.18+Math.random()*.64),y:rows,target,speed:(rows-target)/RISE,type:TYPES[count++%TYPES.length]});
 }
 
-// 爆開：同一個色系、四種明暗
-function burst(r){
-  const hue=[0,35,50,130,195,270,330][Math.random()*7|0];
-  const power=state===2?.7:1.3;
-  for(let i=0;i<110;i++){
-    const a=Math.random()*6.283,v=.2+Math.random()*power;
-    sparks.push({x:r.x,y:r.y,u:Math.cos(a)*v,v:Math.sin(a)*v,life:1,hue,light:[40,55,70,88][i%4]});
+// px、py 是形狀上的點，範圍約 -1 到 1
+function add(r,px,py,hue,scale){
+  const v=radius()*scale*(1-DRAG);
+  sparks.push({x:r.x,y:r.y,u:px*v,v:py*v,life:1,hue,light:[55,65,75,90][Math.random()*4|0]});
+}
+
+function ring(r,num,hue,scale,random){
+  for(let i=0;i<num;i++){
+    const a=i/num*6.283,k=random?.75+Math.random()*.25:1;
+    add(r,Math.cos(a)*k,Math.sin(a)*k,hue,scale);
   }
 }
 
-function draw(){
-  x.clearRect(0,0,c.width,c.height);
+function burst(r){
+  const hue=[0,30,48,130,190,275,330][Math.random()*7|0];
+  if(r.type==='ball'){ring(r,150,hue,1,true);ring(r,70,hue,.55,true)}
+  if(r.type==='big'){ // 尺玉：三層
+    ring(r,170,hue,1.35,false);ring(r,120,(hue+150)%360,.9,false);ring(r,60,48,.45,true);
+  }
+  if(r.type==='heart')for(let i=0;i<160;i++){
+    const t=i/160*6.283;
+    add(r,16*Math.sin(t)**3/16,-(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))/16,340,1);
+  }
+  if(r.type==='star')for(let e=0;e<10;e++){
+    const point=k=>{const a=k*Math.PI/5-Math.PI/2,d=k%2?.45:1;return [Math.cos(a)*d,Math.sin(a)*d]};
+    const [ax,ay]=point(e),[bx,by]=point(e+1);
+    for(let i=0;i<16;i++)add(r,ax+(bx-ax)*i/16,ay+(by-ay)*i/16,48,1.1);
+  }
+  if(r.type==='smile'){
+    ring(r,130,48,1,false);
+    for(const side of [-.35,.35])for(let i=0;i<14;i++)add(r,side+(Math.random()-.5)*.1,-.3+(Math.random()-.5)*.2,190,1);
+    for(let i=0;i<50;i++){const a=Math.PI*(.18+.64*i/49);add(r,Math.cos(a)*.62,Math.sin(a)*.62,340,1)}
+  }
+}
+
+function draw(now){
+  requestAnimationFrame(draw);
+  if(now-last<15)return; // 固定速度，高更新率手機才不會太快
+  last=now;
+  x.globalCompositeOperation='source-over';x.globalAlpha=1;
   x.drawImage(bg,0,0);
-  if(state===1&&Math.random()<.14)launch();
+  x.globalCompositeOperation='lighter'; // 讓煙火疊起來更亮
+
+  if(state===1&&Math.random()<.06)launch();
   if(state===2&&Math.random()<SOMETIMES)launch();
 
   rockets=rockets.filter(r=>{
     r.y-=r.speed;
     if(r.y<=r.target){burst(r);return false}
-    for(let t=0;t<8;t++){
-      x.globalAlpha=1-t/8;
-      square(x,Math.round(r.x),Math.round(r.y)+t,'#fff');
+    for(let t=0;t<36;t++){
+      x.globalAlpha=(1-t/36)*(.6+Math.random()*.4);
+      square(x,Math.round(r.x),Math.round(r.y)+t,t<8?'#fff':'#ffe2a8');
     }
     x.globalAlpha=1;
+    square(x,Math.round(r.x)-1,Math.round(r.y),'#fff');
+    square(x,Math.round(r.x)+1,Math.round(r.y),'#fff');
     return true;
   });
 
   sparks=sparks.filter(p=>p.life>0);
   for(const p of sparks){
-    p.x+=p.u;p.y+=p.v;p.u*=.96;p.v=p.v*.96+.015;p.life-=.014;
-    const light=p.light+(Math.random()<.5?12:-18); // 閃爍
-    x.globalAlpha=Math.max(0,Math.min(1,p.life*1.6));
-    square(x,Math.round(p.x),Math.round(p.y),'hsl('+p.hue+',95%,'+light+'%)');
+    p.x+=p.u;p.y+=p.v;p.u*=DRAG;p.v=p.v*DRAG+.005;p.life-=.008;
+    const alpha=Math.min(1,p.life*1.8);
+    const color='hsl('+p.hue+',100%,'+(p.light+(Math.random()<.5?10:-15))+'%)';
+    const i=Math.round(p.x),j=Math.round(p.y);
+    x.fillStyle=color;
+    x.globalAlpha=alpha*.2;x.fillRect((i-1)*u,(j-1)*u,u*3,u*3); // 光暈
+    x.globalAlpha=alpha;square(x,i,j,color);
+    for(let t=1;t<4;t++){ // 拖尾
+      x.globalAlpha=alpha*(.6-t*.15);
+      square(x,Math.round(p.x-p.u*t*2),Math.round(p.y-p.v*t*2),color);
+    }
   }
-  x.globalAlpha=1;
 
+  x.globalCompositeOperation='source-over';x.globalAlpha=1;
   if(state!==1)paint();
-  requestAnimationFrame(draw);
 }
 
 function show(){
@@ -122,8 +164,8 @@ function show(){
 }
 
 function start(){
-  state=1;n=0;done=false;box.style.display='none';
-  for(let i=0;i<4;i++)launch();
+  state=1;n=0;done=false;count=0;box.style.display='none';
+  for(let i=0;i<3;i++)setTimeout(launch,i*250);
   setTimeout(show,BLAST);
 }
 
@@ -136,7 +178,7 @@ document.querySelector('#no').onclick=()=>{
 };
 c.onclick=()=>{if(done)start()};
 addEventListener('resize',size);
-size();draw();
+size();requestAnimationFrame(draw);
 </script>
 </body>
 </html>
